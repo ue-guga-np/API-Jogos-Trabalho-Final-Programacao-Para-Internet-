@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Gerenciador de Jogos</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 30px auto;
+            padding: 0 16px;
+        }
+
+        form {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        input[type="text"],
+        input[type="number"] {
+            padding: 6px;
+        }
+
+        label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        li {
+            margin: 10px 0;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            list-style: none;
+        }
+
+        ul {
+            padding: 0;
+        }
+
+        button {
+            margin-left: 6px;
+            padding: 4px 8px;
+            cursor: pointer;
+        }
+
+        .zerado {
+            border-left: 4px solid #2e7d32;
+        }
+
+        .platinado {
+            border-left: 4px solid #1565c0;
+            background-color: #f4f8ff;
+        }
+
+        .status {
+            font-weight: bold;
+            margin-left: 6px;
+        }
+
+        #mensagem {
+            color: darkred;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Gerenciador de Jogos</h1>
+    <h2>Cadastrar jogo</h2>
+    <form id="formulario">
+        <input type="text" id="nome" placeholder="Nome do jogo" required>
+        <input type="text" id="desenvolvedora" placeholder="Desenvolvedora" required>
+        <input type="number" id="ano" placeholder="Ano" required>
+        <input type="number" id="preco_pago" placeholder="Preço pago (R$)" step="0.01" required>
+        <input type="number" id="porcentagem_completo" placeholder="% Completo" min="0" max="100" required>
+        <input type="number" id="conquistas_total" placeholder="Total de conquistas" min="0" required>
+        <input type="number" id="conquistas_realizadas" placeholder="Conquistas realizadas" min="0" required>
+        <label>
+            <input type="checkbox" id="zerado"> Zerado
+        </label>
+        <label>
+            <input type="checkbox" id="platinado"> Platinado
+        </label>
+        <button type="submit">Cadastrar</button>
+    </form>
+    <p id="mensagem"></p>
+
+    <h2>Jogos já jogados</h2>
+    <ul id="lista"></ul>
+
+    <script>
+        const API = "/api/jogos/";
+        const lista = document.getElementById("lista");
+        const formulario = document.getElementById("formulario");
+        const mensagem = document.getElementById("mensagem");
+
+        async function carregarJogos() {
+            const resposta = await fetch(API);
+            const dados = await resposta.json();
+            lista.innerHTML = "";
+
+            for (const jogo of dados.jogos) {
+                const item = document.createElement("li");
+                if (jogo.platinado) {
+                    item.className = "platinado";
+                } else if (jogo.zerado) {
+                    item.className = "zerado";
+                }
+
+                const info = document.createElement("span");
+                info.textContent = `${jogo.nome} - ${jogo.desenvolvedora} (${jogo.ano}) | R$ ${jogo.preco_pago} | ${jogo.porcentagem_completo}% | Conquistas: ${jogo.conquistas_realizadas}/${jogo.conquistas_total}`;
+
+                const status = document.createElement("span");
+                status.className = "status";
+                const tags = [];
+                if (jogo.zerado) tags.push("[Zerado]");
+                if (jogo.platinado) tags.push("[Platinado]");
+                status.textContent = tags.join(" ");
+
+                // caixas de texto para adicionar conquistas realizadas e porcentagem do jogo.
+                const caixaConquistasRealizadas = document.createElement("input");
+                caixaConquistasRealizadas.type = "number", caixaConquistasRealizadas.placeholder = "Conquistas realizadas", caixaConquistasRealizadas.min = '0', caixaConquistasRealizadas.max = jogo.conquistas_total.toString();
+                
+                const caixaPorcentagemCompleto = document.createElement("input");
+                caixaPorcentagemCompleto.type = "number", caixaPorcentagemCompleto.placeholder = "% Completo", caixaPorcentagemCompleto.min = '0', caixaPorcentagemCompleto.max = '100';
+
+                const botaoSalvar = document.createElement("button");
+                botaoSalvar.textContent = "Salvar Alterações";
+                botaoSalvar.onclick = () => {
+                    const alteracao = {};
+                    const pct = caixaPorcentagemCompleto.value.trim();
+                    const conq = caixaConquistasRealizadas.value.trim();
+                    if (pct !== "" && !Number.isNaN(Number(pct))) {
+                        const valorPct = Math.min(100, Math.max(0, Number(pct)));
+                        alteracao.porcentagem_completo = valorPct;
+                        alteracao.zerado = true ? (valorPct === 100) : false;
+                    }
+                    if (conq !== "" && !Number.isNaN(Number(conq))) {
+                        const valorConq = Math.min(jogo.conquistas_total, Math.max(0, Number(conq)));
+                        alteracao.conquistas_realizadas = valorConq;
+                        alteracao.platinado = true ? (valorConq === jogo.conquistas_total) : false;
+                    }
+                    if (Object.keys(alteracao).length > 0) {
+                        alterarStatus(jogo.id, alteracao);
+                    }
+                };
+
+                const botaoZerado = document.createElement("button");
+                botaoZerado.textContent = jogo.zerado ? "Desmarcar Zerado" : "Marcar Zerado";
+                botaoZerado.onclick = () => {
+                    const novoZerado = !jogo.zerado;
+                    const alteracao = { zerado: novoZerado };
+                    if (novoZerado) alteracao.porcentagem_completo = 100;
+                    alterarStatus(jogo.id, alteracao);
+                };
+
+                const botaoPlatinado = document.createElement("button");
+                botaoPlatinado.textContent = jogo.platinado ? "Desmarcar Platinado" : "Marcar Platinado";
+                botaoPlatinado.onclick = () => {
+                    const novoPlatinado = !jogo.platinado;
+                    const alteracao = { platinado: novoPlatinado };
+                    if (novoPlatinado) alteracao.conquistas_realizadas = jogo.conquistas_total;
+                    alterarStatus(jogo.id, alteracao);
+                };
+
+                const botaoExcluir = document.createElement("button");
+                botaoExcluir.textContent = "Excluir";
+                botaoExcluir.onclick = () => excluirJogo(jogo.id);
+
+                item.append(info, status, caixaPorcentagemCompleto, caixaConquistasRealizadas, botaoSalvar, botaoZerado, botaoPlatinado, botaoExcluir);
+                lista.appendChild(item);
+            }
+        }
+
+        formulario.addEventListener("submit", async (evento) => {
+            evento.preventDefault();
+            const novoJogo = {
+                nome: document.getElementById("nome").value,
+                desenvolvedora: document.getElementById("desenvolvedora").value,
+                ano: Number(document.getElementById("ano").value),
+                preco_pago: Number(document.getElementById("preco_pago").value),
+                porcentagem_completo: Number(document.getElementById("porcentagem_completo").value),
+                conquistas_total: Number(document.getElementById("conquistas_total").value),
+                conquistas_realizadas: Number(document.getElementById("conquistas_realizadas").value),
+                zerado: document.getElementById("zerado").checked,
+                platinado: document.getElementById("platinado").checked,
+            };
+
+            const resposta = await fetch(API, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(novoJogo),
+            });
+
+            if (resposta.status === 201) {
+                mensagem.textContent = "";
+                formulario.reset();
+                carregarJogos();
+            } else {
+                const dados = await resposta.json();
+                mensagem.textContent = dados.erro || "Erro ao cadastrar jogo.";
+            }
+        });
+
+        async function alterarStatus(id, alteracao) {
+            await fetch(`${API}${id}/`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(alteracao),
+            });
+            carregarJogos();
+        }
+
+        async function excluirJogo(id) {
+            if (!confirm("Excluir este jogo?")) {
+                return;
+            }
+            await fetch(`${API}${id}/`, { method: "DELETE" });
+            carregarJogos();
+        }
+
+        carregarJogos();
+    </script>
+</body>
+
+</html>
